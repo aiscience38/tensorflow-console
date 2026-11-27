@@ -1,0 +1,10 @@
+# runtime state and byproducts
+__pycache__/
+*.py[cod]
+*.log
+models.json.tmp
+.venv/
+venv/
+
+# macOS
+.DS_Store

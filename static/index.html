@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tf-console · TensorFold</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --line:#2a3446;
+    --fg:#e6edf3; --dim:#8b98a9; --accent:#4c9aff; --ok:#3fb950; --warn:#d29922;
+    --bad:#f85149; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.2px;white-space:nowrap}
+  header small#host{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:11.5px}
+  header .spacer{flex:1}
+  button{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:6px 11px;font-size:13px;cursor:pointer}
+  button:hover:not(:disabled){border-color:var(--accent)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#06121f;font-weight:600}
+  button.danger{color:var(--bad)}
+  .wrap{display:grid;grid-template-columns:330px 1fr;height:calc(100vh - 53px)}
+  @media(max-width:980px){.wrap{grid-template-columns:270px 1fr}}
+  @media(max-width:560px){.wrap{grid-template-columns:1fr;height:auto}aside{max-height:42vh;border-right:none;border-bottom:1px solid var(--line)}}
+  aside{border-right:1px solid var(--line);overflow-y:auto;background:var(--panel)}
+  .gauges{display:flex;gap:14px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  .gauge{min-width:150px;font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .gauge .gtop{display:flex;justify-content:space-between;gap:8px;margin-bottom:3px}
+  .gauge .gtop b{color:var(--fg);font-weight:600;letter-spacing:.3px}
+  .bar{height:6px;border-radius:999px;background:#1b212b;overflow:hidden;border:1px solid var(--line)}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .35s ease}
+  .bar{position:relative}
+  .bar b{position:absolute;top:-1px;bottom:-1px;width:2px;background:var(--fg);opacity:.75}
+  .bar.warn i{background:var(--warn)}
+  .bar.hot i{background:#f85149}
+  .gauge .gnote{margin-top:3px;color:var(--dim);opacity:.85}
+  .aside-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+  .aside-head small{color:var(--dim)}
+  .card{margin:10px;padding:10px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+  .card.active{border-color:var(--accent);box-shadow:0 0 0 1px rgba(76,154,255,.25) inset}
+  .card.missing{opacity:.55}
+  button.reload{border-color:var(--accent);color:var(--accent)}
+  button.reload.attention{background:rgba(76,154,255,.16);box-shadow:0 0 0 1px var(--accent) inset;font-weight:600}
+  .card .top{display:flex;align-items:center;gap:8px}
+  .card .name{font-weight:600;font-size:13.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pill{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--dim);text-transform:uppercase;letter-spacing:.4px}
+  .pill.ready{color:var(--ok);border-color:rgba(63,185,80,.4);background:rgba(63,185,80,.1)}
+  .pill.loading,.pill.starting,.pill.stopping{color:var(--warn);border-color:rgba(210,153,34,.4);background:rgba(210,153,34,.1)}
+  .pill.error{color:var(--bad);border-color:rgba(248,81,73,.4);background:rgba(248,81,73,.1)}
+  .meta{color:var(--dim);font-size:12px;margin-top:5px;font-family:var(--mono)}
+  .shape{color:var(--dim);font-size:11.5px;margin-top:4px;font-family:var(--mono);letter-spacing:.2px}
+  .row{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+  .warn{color:var(--warn);font-size:11.5px;margin-top:6px}
+  .foot{margin-top:7px;font-family:var(--mono);font-size:10.5px}
+  .mark{color:var(--dim);opacity:.55;cursor:pointer;letter-spacing:.02em}
+  .mark:hover{opacity:1;color:var(--fg)}
+  .mark.on{color:var(--ok);opacity:.9}
+  select{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-size:12px;max-width:100%}
+  input.knob{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-size:12px;width:82px;font-family:var(--mono);text-align:right}
+  input.knob.pinned{border-color:var(--accent);color:var(--accent)}
+  input.knob:focus{outline:none;border-color:var(--accent)}
+  .knobs{display:flex;gap:8px;align-items:center;margin-top:6px;font-size:11.5px;color:var(--dim);font-family:var(--mono);flex-wrap:wrap}
+  .knobs label{display:flex;gap:4px;align-items:center}
+  .knobs a{color:var(--dim);text-decoration:underline;cursor:pointer}
+  .progress{padding:10px 16px 12px;border-bottom:1px solid var(--line);background:var(--panel2)}
+  .progress[hidden]{display:none}
+  .progress .phead{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--dim);margin-bottom:7px}
+  .progress .phead b{color:var(--fg);font-weight:600}
+  .progress .phead .spacer{flex:1}
+  .pbar{height:8px;background:#0a0e14;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+  .pbar i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .35s ease}
+  .pbar.indet i{width:100%;border-radius:0;background:linear-gradient(90deg,transparent 0,var(--accent) 50%,transparent 100%);
+    background-size:35% 100%;background-repeat:no-repeat;animation:pstripe 1.2s linear infinite}
+  @keyframes pstripe{from{background-position:-40% 0}to{background-position:140% 0}}
+  main{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+  #chat{flex:1;overflow-y:auto;padding:18px 20px}
+  .msg{margin:0 0 16px;max-width:900px}
+  .msg .who{font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--dim);margin-bottom:5px}
+  .msg .body{white-space:pre-wrap;word-wrap:break-word}
+  .msg.user .body{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 12px;display:inline-block}
+  .stats{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:8px;font-family:var(--mono);font-size:12px;color:var(--dim)}
+  .stats b{color:var(--fg);font-weight:600}
+  .ctxbar{width:150px;height:6px;background:var(--panel2);border:1px solid var(--line);border-radius:99px;overflow:hidden}
+  .ctxbar i{display:block;height:100%;background:var(--accent)}
+  .ctxbar i.hi{background:var(--warn)} .ctxbar i.max{background:var(--bad)}
+  .composer{border-top:1px solid var(--line);background:var(--panel);padding:12px 16px}
+  .composer textarea{width:100%;min-height:64px;max-height:220px;resize:vertical;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font:14px/1.5 inherit}
+  .composer textarea:focus{outline:none;border-color:var(--accent)}
+  .composer .bar{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+  .composer small{color:var(--dim)}
+  #log{border-top:1px solid var(--line);background:#0a0e14;max-height:0;overflow:hidden;transition:max-height .18s ease}
+  #log.open{max-height:260px;overflow-y:auto}
+  #log pre{margin:0;padding:10px 14px;font-family:var(--mono);font-size:11.5px;color:#9fb0c6;white-space:pre-wrap}
+  .toast{position:fixed;right:16px;bottom:16px;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:9px 13px;font-size:13px;opacity:0;transform:translateY(8px);transition:.2s}
+  .toast.show{opacity:1;transform:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>tf-console</h1>
+  <small id="host" style="color:var(--dim)"></small>
+  <select id="hostsel" title="which machine's console this page talks to"></select>
+  <button id="addhost" title="add another computer on Tailscale, e.g. http://100.x.y.z:8899">+ host</button>
+  <div class="spacer"></div>
+  <button id="btn-refresh" title="Rescan the disk for downloaded models">↻ Refresh models</button>
+  <button id="btn-log">Log</button>
+</header>
+
+<div class="progress" id="progress" hidden>
+  <div class="phead">
+    <b id="ptitle">loading</b>
+    <span id="pstage"></span>
+    <span class="spacer"></span>
+    <span id="ptime"></span>
+  </div>
+  <div class="pbar" id="pbar"><i id="pfill"></i></div>
+</div>
+
+<div class="wrap">
+  <aside>
+    <div class="gauges" id="gauges">
+      <div class="gauge" id="gram">
+        <div class="gtop"><b>RAM</b><span id="gram-val">—</span></div>
+        <div class="bar" id="gram-bar"><i></i></div>
+        <div class="gnote" id="gram-note">&nbsp;</div>
+      </div>
+      <div class="gauge" id="ggpu">
+        <div class="gtop"><b>GPU</b><span id="ggpu-val">—</span></div>
+        <div class="bar" id="ggpu-bar"><i></i></div>
+        <div class="gnote" id="ggpu-note">&nbsp;</div>
+      </div>
+    </div>
+    <div class="aside-head">
+      <strong style="font-size:13px">Models</strong>
+      <small id="scan" class="spacer"></small>
+    </div>
+    <div id="models"></div>
+  </aside>
+
+  <main>
+    <div id="chat"></div>
+    <div class="composer">
+      <textarea id="prompt" placeholder="Message the loaded model…  (Enter sends, Shift+Enter newline)"></textarea>
+      <div class="bar">
+        <button class="primary" id="btn-send">Send</button>
+        <button id="btn-new">New chat</button>
+        <small id="target">no model loaded</small>
+        <small id="chattemp" title="temperature used for this chat — set it on the model card"></small>
+      </div>
+    </div>
+    <div id="log"><pre id="logtext">(no job)</pre></div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let state = null;
+let messages = [];
+let activeModel = null;
+
+/* ---- which machine this page talks to ------------------------------------
+   Served by the console: same origin. Opened as a file (double-click, USB,
+   any laptop on the tailnet): the picker below decides. Every relative /api
+   call is rewritten to the chosen base, so nothing else in the page cares.   */
+const HOSTS_KEY = "tf.hosts";
+const HOST_KEY = "tf.host";
+// A copy opened as a file used to start with no host at all ("pick a host"), which meant
+// nothing on the page worked until you typed a URL. The DGX is where the console lives, so
+// it is wired in: LAN first (works on the home network), Tailscale second (works anywhere).
+const DEFAULT_HOSTS = ["http://10.10.10.2:8899", "http://100.92.10.72:8899"];
+const getHosts = () => {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(HOSTS_KEY) || "[]"); } catch (e) { saved = []; }
+  if (!Array.isArray(saved)) saved = [];
+  return DEFAULT_HOSTS.concat(saved.filter(h => !DEFAULT_HOSTS.includes(h)));
+};
+const saveHosts = (l) => localStorage.setItem(HOSTS_KEY, JSON.stringify(l.filter(h => !DEFAULT_HOSTS.includes(h))));
+function base(){
+  const saved = localStorage.getItem(HOST_KEY);
+  if (saved !== null) return saved;
+  return location.protocol === "file:" ? (getHosts()[0] || "") : "";
+}
+const _fetch = window.fetch.bind(window);
+window.fetch = (u, o) => _fetch(typeof u === "string" && u.startsWith("/") ? base() + u : u, o);
+
+function renderHosts(){
+  const sel = $("#hostsel");
+  const cur = base();
+  const opts = [];
+  if (location.protocol !== "file:") opts.push({v: "", t: "this host · " + location.host});
+  for (const h of getHosts()) {
+    const tag = h === DEFAULT_HOSTS[0] ? " · LAN" : (h === DEFAULT_HOSTS[1] ? " · Tailscale" : "");
+    opts.push({v: h, t: h + tag});
+  }
+  if (!opts.length) opts.push({v: "", t: "no host — press + host"});
+  sel.innerHTML = opts.map(o => `<option value="${o.v}" ${o.v === cur ? "selected" : ""}>${o.t}</option>`).join("");
+  $("#host").textContent = cur || (location.protocol === "file:" ? "file:// · pick a host" : "");
+}
+
+$("#hostsel").addEventListener("change", (e) => {
+  localStorage.setItem(HOST_KEY, e.target.value);
+  renderHosts();
+  state = null; $("#models").innerHTML = "";
+  loadState();
+});
+$("#addhost").addEventListener("click", () => {
+  let v = prompt("Console URL on your tailnet or LAN, e.g. http://100.92.10.72:8899", "http://");
+  if (!v) return;
+  v = v.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(v)) v = "http://" + v;
+  const list = getHosts();
+  if (!list.includes(v)) { list.push(v); saveHosts(list); }
+  localStorage.setItem(HOST_KEY, v);
+  renderHosts();
+  state = null;
+  loadState();
+});
+
+function toast(text){
+  const t = $("#toast"); t.textContent = text; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3200);
+}
+
+function fmtGB(v){ return (v || 0).toFixed(1) + " GB"; }
+
+function render(){
+  if (!state) return;
+  $("#host").textContent = base() || location.host || "this file";
+  $("#scan").textContent = state.scanned_at ? "scanned " + state.scanned_at.replace("T", " ") : "";
+  const wrap = $("#models");
+  const chat = state.models;   // the server already drops anything that is not a chat model
+  // Focus wins over everything: a rebuild replaces the node, which throws away the caret and
+  // whatever has been typed but not committed. The card is redrawn on the poll after the blur.
+  if (editingACard()) { renderChrome(); return; }
+  if (cardsSignature(chat) === cardSig) { renderChrome(); return; }
+  wrap.innerHTML = "";
+  const ready = chat.find(m => m.status === "ready");
+  if (!activeModel || !chat.some(m => m.id === activeModel)) {
+    activeModel = ready ? ready.id : (chat[0] ? chat[0].id : null);
+  }
+  for (const m of chat) {
+    const el = document.createElement("div");
+    el.className = "card" + (m.id === activeModel ? " active" : "") + (m.missing ? " missing" : "");
+    const meta = [];
+    if (m.status === "ready") meta.push(fmtGB(m.resident_gb) + " resident");
+    else if (m.size_gb) meta.push(m.size_gb.toFixed(1) + " GB on disk");
+    if (m.container) meta.push(m.container);
+    if (m.status === "ready" && m.connections !== undefined) meta.push(m.connections + " conn");
+    if (m.status === "ready" && m.decode_tps) meta.push(m.decode_tps.toFixed(1) + " tok/s now");
+    if (m.status === "ready" && m.context_length) meta.push((m.context_length/1024).toFixed(0) + "k ctx");
+    if (m.attached_gb) meta.push(fmtGB(m.attached_gb) + " weights on disk");
+    if (m.missing) meta.push("files gone");
+    if (!m.loadable) meta.push(m.where === "hf-cache" ? "HF cache" : "downloaded, no launcher");
+
+    // The recipe is the stored default (its KV dtype / drafts / base shape); the ctx, streams and
+    // temp boxes are what you actually tune, and they live on the model as overrides.
+    const recipes = state.recipes || [];
+    const bound = recipes.find(r => r.id === m.recipe);
+    const base = (bound && bound.serving) || {};
+    const eff = m.effective || {};
+    const sv = Object.assign({}, base, {
+      CONTEXT: eff.context != null ? String(eff.context) : base.CONTEXT,
+      PARALLEL: eff.parallel != null ? String(eff.parallel) : base.PARALLEL,
+      // a pinned temperature must show on the card, or the box (and the chat) keep the recipe's
+      TEMPERATURE: eff.temperature != null ? String(eff.temperature) : base.TEMPERATURE,
+    });
+    const pinned = m.overrides || {};
+    // the shape on screen vs the window the engine actually reports for this instance
+    const serving = m.status === "ready" || m.status === "starting";
+    const ctxDiffers = m.context_length && sv.CONTEXT && Math.round(Number(sv.CONTEXT)) !== Math.round(Number(m.context_length));
+    const parDiffers = m.batch_size && sv.PARALLEL && Number(sv.PARALLEL) !== Number(m.batch_size);
+    const needsReload = serving && (ctxDiffers || parDiffers);
+    const ctxK = sv.CONTEXT ? Math.round(Number(sv.CONTEXT) / 1024) : "";
+    const shape = [];
+    if (sv.CONTEXT) shape.push(ctxK + "k ctx");
+    if (sv.PARALLEL) shape.push(sv.PARALLEL + " " + (Number(sv.PARALLEL) === 1 ? "stream" : "streams"));
+    if (sv.KV_DTYPE) shape.push(String(sv.KV_DTYPE).toUpperCase() + " KV");
+    if (sv.DRAFTS !== undefined) shape.push(sv.DRAFTS === "1" ? "drafts" : "no drafts");
+    if (sv.TEMPERATURE !== undefined) shape.push("temp " + sv.TEMPERATURE);
+    el.innerHTML = `
+      <div class="top">
+        <span class="name" title="${m.label}">${m.label}</span>
+        <span class="pill ${m.status}">${m.loadable ? m.status : (m.missing ? "missing" : "on disk")}</span>
+      </div>
+      <div class="meta">${meta.join(" · ")}</div>
+      ${m.hermes_backend ? '<div class="warn">⚠ this model serves this agent — ejecting it cuts my own link</div>' : ""}
+      <div class="row">
+        ${m.loadable ? `<button data-act="load" data-id="${m.id}" ${state.busy || m.status === "ready" ? "disabled" : ""}>Load</button>` : ""}
+        ${m.container ? `<button class="danger" data-act="eject" data-id="${m.id}" data-guard="${m.hermes_backend ? 1 : 0}" ${state.busy || m.status === "stopped" ? "disabled" : ""}>Eject</button>` : ""}
+        ${m.loadable ? `<button class="reload${needsReload ? " attention" : ""}" data-act="reload" data-id="${m.id}" ${state.busy ? "disabled" : ""} title="stop this instance and start it again with the recipe and numbers shown above">${needsReload ? "Reload to apply" : "Apply &amp; reload"}</button>` : ""}
+        <button data-act="pick" data-id="${m.id}">Chat</button>
+      </div>
+      <div class="knobs" data-knobs="${m.id}">
+        <label title="context window in thousands of tokens — every stream reserves its whole window at load">ctx
+          <input class="knob ${pinned.CONTEXT ? "pinned" : ""}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="4" data-ctx="${m.id}" data-max="512" value="${ctxK}">k</label>
+        <label title="concurrent streams — the window is paid for every stream, so this is what decides whether the card fits">streams
+          <input class="knob ${pinned.PARALLEL ? "pinned" : ""}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="3" data-par="${m.id}" data-max="64" value="${sv.PARALLEL || ""}"></label>
+        <label title="temperature the chat sends with every message — a serve flag too, so it is also baked in at load">temp
+          <input class="knob ${pinned.TEMPERATURE ? "pinned" : ""}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="4" data-temp="${m.id}" data-max="2" value="${sv.TEMPERATURE != null ? sv.TEMPERATURE : ""}"></label>
+        ${Object.keys(pinned).length ? `<a data-clear="${m.id}" title="back to the recipe's own numbers">reset</a>` : ""}
+      </div>
+      ${shape.length ? `<div class="shape">${shape.join(" · ")}</div>` : ""}
+      <div class="foot"><span class="mark${m.hermes_backend ? " on" : ""}" data-act="hermes" data-id="${m.id}"
+        title="${m.hermes_backend ? "stop marking this model as the one that serves the agent" : "mark this model as the one that serves the agent (Hermes)"}"
+        >${m.hermes_backend ? "hermes backend ✓" : "mark as hermes backend"}</span></div>`;
+    wrap.appendChild(el);
+  }
+  renderChrome();
+  cardSig = cardsSignature(chat);
+}
+
+// Everything that is not a card: the log, the chat target line, the progress bar.
+function renderChrome(){
+  if (state.job) {
+    $("#logtext").textContent = state.job.lines.join("\n") || "(starting…)";
+    $("#logtext").parentElement.scrollTop = 1e9;
+  }
+  const target = state.models.find(m => m.id === activeModel);
+  $("#chattemp").textContent = activeModel ? "temp " + activeTemperature() : "";
+  $("#target").textContent = target
+    ? (target.status === "ready" ? "→ " + target.label : target.label + " (" + target.status + ")")
+    : "no model loaded";
+  $("#btn-send").disabled = !target || target.status !== "ready";
+  $("#btn-refresh").disabled = !!state.busy;
+  renderProgress();
+}
+
+// The state poll runs every 1.5 s and used to rebuild every card each time, so a half-typed
+// ctx or streams value was wiped mid-keystroke and the box could never be edited. The cards are
+// now rebuilt only when something they display changed — never while one of their inputs has focus.
+let cardSig = "";
+function cardsSignature(list){
+  // Volatile numbers (tok/s, connections, elapsed) stay out: they change every poll and would
+  // rebuild the card under someone's fingers for no visible gain.
+  return JSON.stringify(list.map(m => [m.id, m.label, m.status, m.recipe, m.overrides, m.effective,
+    m.context_length, m.missing, m.attached_gb, m.size_gb, m.loadable, m.hermes_backend,
+    m.progress ? [m.progress.label, m.progress.percent, m.progress.stage] : null])) +
+    "|" + (activeModel || "") + "|" + (state.busy ? 1 : 0);
+}
+function editingACard(){
+  const el = document.activeElement;
+  return !!(el && el.closest && el.closest("#models input, #models select"));
+}
+
+// The bar exists only while a model is being loaded or ejected.
+function renderProgress(){
+  const box = $("#progress");
+  const job = state && state.job;
+  const running = job && job.state === "running" && (job.action === "load" || job.action === "eject" || job.action === "reload");
+  const model = running ? state.models.find(m => m.id === job.model) : null;
+  const p = model && model.progress;
+  if (!running || !p) { box.hidden = true; return; }
+  box.hidden = false;
+  const verb = job.action === "load" ? "Loading " : (job.action === "reload" ? "Reloading " : "Ejecting ");
+  $("#ptitle").textContent = verb + (model.label || job.model);
+  $("#pstage").textContent = p.label + "  ·  step " + p.stage + " of " + p.stages;
+  $("#ptime").textContent = Math.round(p.elapsed) + " s";
+  $("#pbar").classList.toggle("indet", !!p.indeterminate);
+  $("#pfill").style.width = (p.indeterminate ? 100 : p.percent) + "%";
+}
+
+function paintGauge(bar, pct, warnAt, hotAt){
+  const el = $(bar).firstElementChild;
+  const p = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+  el.style.width = p + "%";
+  $(bar).className = "bar" + (pct != null && pct >= hotAt ? " hot" : (pct != null && pct >= warnAt ? " warn" : ""));
+}
+// The temperature lives on the model card; the chat reads it from there so there is one place
+// to set it. No max_tokens is sent — the server's 4096 is the thinking-model default.
+function activeTemperature(){
+  const box = document.querySelector(`.knobs[data-knobs="${CSS.escape(activeModel || "")}"] input[data-temp]`);
+  const v = box ? parseFloat(box.value) : NaN;
+  return Number.isFinite(v) ? v : 0.7;
+}
+// A generation can be over before the next poll, so each gauge remembers the last 20 seconds.
+const gaugePeaks = {gpu: [], ram: []};
+function rollPeak(key, value, now){
+  const arr = gaugePeaks[key];
+  arr.push([now, value == null ? 0 : value]);
+  while (arr.length && now - arr[0][0] > 20000) arr.shift();
+  return Math.max(...arr.map(a => a[1]), 0);
+}
+function peakTick(bar, peak){
+  let tick = $(bar).querySelector("b");
+  if (!tick) { tick = document.createElement("b"); $(bar).appendChild(tick); }
+  tick.style.left = Math.max(0, Math.min(100, peak)) + "%";
+  tick.hidden = !(peak > 0);
+}
+async function loadSystem(){
+  try {
+    const r = await fetch("/api/system");
+    const g = await r.json();
+    const ram = g.ram || {}, gpu = g.gpu || {}, model = g.model || {};
+    $("#gram-val").textContent = ram.total_gb ? ram.used_gb.toFixed(1) + " / " + ram.total_gb.toFixed(1) + " GB · " + (ram.pct ?? "?") + "%" : "unavailable";
+    paintGauge("#gram-bar", ram.pct, 80, 92);
+    peakTick("#gram-bar", rollPeak("ram", ram.pct, Date.now()));
+    $("#gram-note").textContent = ram.cached_gb != null ? ram.cached_gb.toFixed(1) + " GB page cache" : "";
+    const now = Date.now();
+    const peak = rollPeak("gpu", gpu.util_pct, now);
+    const busy = gpu.busy || (gpu.util_pct || 0) > 0;
+    const bits = [];
+    // "0%" on a 6px bar is invisible: say idle, and keep the last 20 s of load visible as a tick
+    bits.push(gpu.util_pct == null ? "no utilisation reported" : (busy ? gpu.util_pct + "% util" : "idle"));
+    if (peak > 0) bits.push("20 s peak " + peak + "%");
+    if (gpu.temp_c != null) bits.push(gpu.temp_c + " °C");
+    if (gpu.power_w != null) bits.push(gpu.power_w.toFixed(0) + " W");
+    if (model.tok_per_s) bits.push(model.tok_per_s.toFixed(0) + " tok/s");
+    $("#ggpu-val").textContent = bits.join(" · ");
+    paintGauge("#ggpu-bar", gpu.util_pct, 85, 97);
+    peakTick("#ggpu-bar", peak);
+    // A GB10 has no memory of its own — the GPU draws from the same pool as the CPU, so the
+    // honest note is what the model is holding, not a fake "GPU memory" total.
+    const notes = [];
+    if (model.resident_gb) notes.push("model " + model.resident_gb.toFixed(1) + " GB");
+    if (gpu.unified) notes.push(gpu.name ? gpu.name + " · unified with RAM" : "unified with RAM");
+    $("#ggpu-note").textContent = notes.join(" · ");
+  } catch (e) {
+    $("#gram-val").textContent = "console unreachable";
+    $("#ggpu-val").textContent = "—";
+  }
+}
+async function loadState(){
+  try {
+    const r = await fetch("/api/state", {cache: "no-store"});
+    state = await r.json();
+    render();
+  } catch (e) { $("#host").textContent = "disconnected"; }
+}
+
+async function refreshModels(){
+  const r = await fetch("/api/refresh", {method: "POST"});
+  const d = await r.json();
+  const diff = d.last_diff || {};
+  const bits = [];
+  if ((diff.added || []).length) bits.push("+ " + diff.added.join(", "));
+  if ((diff.removed || []).length) bits.push("− " + diff.removed.join(", "));
+  toast(bits.length ? "Model list updated: " + bits.join(" · ") : "Model list rescanned — nothing new");
+  await loadState();
+}
+
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-act]");
+  if (!b) return;
+  const {act, id} = b.dataset;
+  if (act === "pick") { activeModel = id; render(); return; }
+  if (act === "hermes") {
+    const on = !b.classList.contains("on");
+    const r = await fetch(`/api/models/${id}/hermes`, {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({on}),
+    });
+    const d = await r.json().catch(() => ({}));
+    toast(r.ok ? (on ? `${id} now marked as the Hermes backend` : `${id} no longer marked as the Hermes backend`)
+               : (d.error || "HTTP " + r.status));
+    loadState();
+    return;
+  }
+  if (act === "eject" && b.dataset.guard === "1") {
+    // this card is what serves me: make the second click deliberate, and let it lapse
+    if (!b.dataset.armed) {
+      b.dataset.armed = "1";
+      b.textContent = "Eject anyway?";
+      setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = "Eject"; } }, 5000);
+      return;
+    }
+  }
+  b.disabled = true;
+  let body;
+  if (act === "reload") {
+    // send the recipe and the two boxes along: "apply & reload" must apply what is on screen
+    const knobs = document.querySelector(`.knobs[data-knobs="${CSS.escape(id)}"]`);
+    body = {};
+    if (knobs) {
+      const ctxK = knobs.querySelector("input[data-ctx]").value.trim();
+      const par = knobs.querySelector("input[data-par]").value.trim();
+      const tempBox = knobs.querySelector("input[data-temp]");
+      if (ctxK !== "") body.context = Math.round(parseFloat(ctxK) * 1024);
+      if (par !== "") body.parallel = parseInt(par, 10);
+      if (tempBox && tempBox.value.trim() !== "") body.temperature = parseFloat(tempBox.value.trim());
+    }
+  }
+  const r = await fetch(`/api/models/${id}/${act}`, {
+    method: "POST",
+    ...(body !== undefined ? {headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {}),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) toast(d.error || ("HTTP " + r.status));
+  else if (act === "reload") toast(`reloading ${id} — new numbers apply when it is serving`);
+  else toast(`${act} started for ${id}`);
+  setTimeout(loadState, 400);
+});
+
+// A click lands a caret, so typing appends to "512" and the box becomes 512128 — select the whole
+// value on focus instead, and the first keystroke replaces it (LM-Studio behaviour).
+document.addEventListener("focusin", (ev) => {
+  const box = ev.target.closest("#models input.knob");
+  if (box && !box.dataset.caret) setTimeout(() => { if (box.isConnected) box.select(); }, 0);
+});
+
+document.addEventListener("change", async (ev) => {
+  const ctxIn = ev.target.closest("input[data-ctx]");
+  const parIn = ev.target.closest("input[data-par]");
+  const tempIn = ev.target.closest("input[data-temp]");
+  if (ctxIn || parIn || tempIn) {
+    const box = ctxIn || parIn || tempIn;
+    const id = box.dataset.ctx || box.dataset.par || box.dataset.temp;
+    const card = document.querySelector(`.knobs[data-knobs="${CSS.escape(id)}"]`);
+    const ctxK = card.querySelector("input[data-ctx]").value.trim();
+    const par = card.querySelector("input[data-par]").value.trim();
+    const body = {};
+    const tempBox = card.querySelector("input[data-temp]");
+    const temp = tempBox ? tempBox.value.trim() : "";
+    const bad = (v, lo, hi, name) => {
+      if (v === "") return false;
+      const n = parseFloat(v);
+      if (!Number.isFinite(n) || n < lo || n > hi) { toast(`${name} must be between ${lo} and ${hi}`); loadState(); return true; }
+      return false;
+    };
+    if (bad(ctxK, 1, 512, "ctx (thousands of tokens)")) return;
+    if (bad(par, 1, 64, "streams")) return;
+    if (bad(temp, 0, 2, "temperature")) return;
+    if (ctxK !== "") body.context = Math.round(parseFloat(ctxK) * 1024);
+    if (par !== "") body.parallel = parseInt(par, 10);
+    if (temp !== "") body.temperature = parseFloat(temp);
+    const r = await fetch(`/api/models/${id}/overrides`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { toast(d.error || "could not set that"); loadState(); return; }
+    const bits = [`${(d.effective?.context || 0) / 1024}k ctx`, `${d.effective?.parallel} streams`];
+    if (d.effective?.temperature != null) bits.push("temp " + d.effective.temperature);
+    toast(`card pinned: ${bits.join(" · ")} — window and streams apply on reload, temperature applies to the next message`);
+    loadState();
+    return;
+  }
+  const clr = ev.target.closest("a[data-clear]");
+  if (clr) {
+    const r = await fetch(`/api/models/${clr.dataset.clear}/overrides-clear`, {method: "POST"});
+    toast(r.ok ? "back to the recipe's numbers" : "could not reset");
+    loadState();
+    return;
+  }
+});
+
+function bubble(role, text){
+  const el = document.createElement("div");
+  el.className = "msg " + role;
+  el.innerHTML = `<div class="who">${role === "user" ? "you" : "model"}</div><div class="body"></div>`;
+  el.querySelector(".body").textContent = text;
+  $("#chat").appendChild(el);
+  $("#chat").scrollTop = 1e9;
+  return el;
+}
+
+function statsLine(st){
+  const el = document.createElement("div");
+  el.className = "stats";
+  const pct = Math.min(100, st.context_pct || 0);
+  const cls = pct > 90 ? "max" : pct > 70 ? "hi" : "";
+  el.innerHTML = `
+    <span>TTFT <b>${st.ttft_ms} ms</b></span>
+    <span>gen <b>${(st.tokens)} tok</b></span>
+    <span><b>${st.tok_per_s}</b> tok/s</span>
+    <span>${st.total_ms} ms total</span>
+    <span>ctx <b>${st.context_used} / ${st.context_length}</b> (${st.context_pct}%)</span>
+    <span class="ctxbar"><i class="${cls}" style="width:${pct}%"></i></span>
+    ${st.estimated ? "<span>≈ token counts (server sent no usage)</span>" : ""}
+    ${st.speed_source && st.speed_source !== "measured on the stream" ? `<span>${st.speed_source}</span>` : ""}
+    ${st.thinking_only ? `<span title="the reply budget ran out while the model was reasoning">thinking only · raise max tokens</span>` : ""}`;
+  return el;
+}
+
+async function send(){
+  const box = $("#prompt");
+  const text = box.value.trim();
+  if (!text || !activeModel) return;
+  box.value = "";
+  messages.push({role: "user", content: text});
+  bubble("user", text);
+  const reply = bubble("assistant", "");
+  const bodyEl = reply.querySelector(".body");
+  let acc = "";
+
+  const resp = await fetch("/api/chat", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      model: activeModel,
+      messages,
+      temperature: activeTemperature(),
+    }),
+  });
+  if (!resp.ok) {
+    const d = await resp.json().catch(() => ({}));
+    bodyEl.textContent = "⚠ " + (d.error || ("HTTP " + resp.status));
+    messages.pop();
+    return;
+  }
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const {value, done} = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, {stream: true});
+    let idx;
+    while ((idx = buf.indexOf("\n\n")) >= 0) {
+      const frame = buf.slice(0, idx); buf = buf.slice(idx + 2);
+      if (!frame.startsWith("data:")) continue;
+      let obj; try { obj = JSON.parse(frame.slice(5).trim()); } catch(e) { continue; }
+      if (obj.type === "delta") { acc += obj.delta; bodyEl.textContent = acc; $("#chat").scrollTop = 1e9; }
+      else if (obj.type === "stats") { reply.appendChild(statsLine(obj.stats)); messages.push({role: "assistant", content: obj.stats.text || acc}); }
+      else if (obj.type === "error") { bodyEl.textContent = "⚠ " + obj.error; }
+    }
+  }
+}
+
+$("#btn-send").onclick = send;
+$("#btn-new").onclick = () => { messages = []; $("#chat").innerHTML = ""; };
+$("#btn-refresh").onclick = refreshModels;
+$("#btn-log").onclick = () => $("#log").classList.toggle("open");
+// Enter in a ctx/streams/temp box commits it (the change event fires on blur otherwise)
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.closest && e.target.closest("#models input.knob")) {
+    e.preventDefault();
+    e.target.blur();
+  }
+});
+$("#prompt").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+
+// seed with a couple of presets so the first test is one click
+const presets = ["Reply with exactly: ready", "In one sentence, what model are you?", "Write a Python one-liner that reverses a string."];
+$("#prompt").value = presets[0];
+
+loadState();
+setInterval(loadState, 1500);
+setInterval(loadSystem, 1500);
+loadSystem();
+renderHosts();
+loadState().then(() => setTimeout(refreshModels, 300));
+</script>
+</body>
+</html>

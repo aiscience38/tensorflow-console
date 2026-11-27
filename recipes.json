@@ -1,0 +1,222 @@
+{
+  "_doc": "Named serving recipes. A model in models.json points at one of these by id. 'serving' becomes the start.sh environment (CONTEXT, PARALLEL, MAX_TOKENS, TEMPERATURE, TOP_P, TOP_K, THINKING, DRAFTS, VISION, ...), 'env' carries every TENSORFOLD_*/TF_* engine knob, 'args' are extra tensorfold-native serve flags. Empty value = the repo's own default.",
+  "recipes": [
+    {
+      "id": "stock",
+      "label": "Stock defaults",
+      "provider": "tensorfold",
+      "template": false,
+      "notes": "Whatever start.sh ships with: nothing injected. Use this to compare a tuned recipe against upstream.",
+      "serving": {},
+      "env": {},
+      "args": [],
+      "default": false,
+      "applies_to": [
+        "*"
+      ]
+    },
+    {
+      "id": "qwen38-live",
+      "label": "captured live \u00b7 4 streams",
+      "provider": "docker inspect",
+      "template": false,
+      "notes": "Read out of the live qwen38-flash-next-tf container (docker inspect). This is the configuration that is actually serving today: 262k window, fp8 KV, 4 lanes, 6 MTP drafts, vision on. DRAFTS=1 only enables the draft path; the count is TF_FLASHNEXT_DRAFTS=6 \u2014 start.sh rejects any other DRAFTS value.",
+      "serving": {
+        "CONTEXT": "262144",
+        "PARALLEL": "4",
+        "MAX_TOKENS": "32768",
+        "TEMPERATURE": "1.0",
+        "TOP_P": "0.95",
+        "TOP_K": "20",
+        "THINKING": "1",
+        "DRAFTS": "1",
+        "VISION": "1"
+      },
+      "env": {
+        "TF_FLASHNEXT_CHUNK": "3072",
+        "TF_FLASHNEXT_KEEP_LATE": "1",
+        "TF_FLASHNEXT_PROMPT_EXPERT_TILE": "2",
+        "TF_FLASHNEXT_CONFIDENCE": "-0.4",
+        "TF_FLASHNEXT_DRAFT_HEAD": "affine4",
+        "TF_FLASHNEXT_SAMPLED_HEADS": "1",
+        "TF_FLASHNEXT_SHARED_DRAFTS": "0",
+        "TF_FLASHNEXT_SHARED_SIDE": "1",
+        "TF_FLASHNEXT_DRAFTS": "6",
+        "TF_FLASHNEXT_WARM_AHEAD": "1",
+        "TF_FLASHNEXT_PROMPT_MX128": "1024",
+        "TF_FLASHNEXT_GDN_LANES": "1",
+        "TENSORFOLD_MEMORY_RESERVE_GIB": "9",
+        "TENSORFOLD_VISION_WORKSPACE_MIB": "2048",
+        "TENSORFOLD_MAX_IMAGES": "50",
+        "TENSORFOLD_NO_UPDATE_CHECK": "1"
+      },
+      "args": [],
+      "default": false,
+      "applies_to": [
+        "qwen38-flash-next"
+      ]
+    },
+    {
+      "id": "mia",
+      "label": "mia \u00b7 256k ctx \u00b7 5 streams",
+      "provider": "Mia repo",
+      "template": false,
+      "notes": "Mia's recommended configuration for Qwen3.8-Flash-Next, straight from the repo README's Configuration table: CONTEXT=262144 (the native window, the maximum \u2014 this engine has no YaRN) and PARALLEL=5 (5 requests decoded together, the repo default; PARALLEL=8 at a full window is refused by the server). DRAFTS=1 only enables the draft path \u2014 the count is TF_FLASHNEXT_DRAFTS=6. Vision limits arrive through the env keys (TENSORFOLD_MAX_IMAGES, MAX_VIDEOS, TENSORFOLD_VIDEO_TOKENS) \u2014 start.sh turns them into the serve flags itself, so listing them here too produced every flag twice.",
+      "serving": {
+        "CONTEXT": "262144",
+        "PARALLEL": "5",
+        "MAX_TOKENS": "32768",
+        "THINKING": "1",
+        "DRAFTS": "1",
+        "VISION": "1",
+        "VISION_URLS": "0",
+        "PDF": "0",
+        "VIDEO": "0",
+        "TEMPERATURE": "1.0",
+        "TOP_P": "0.95",
+        "TOP_K": "20",
+        "KV_DTYPE": "fp8",
+        "SERVED_NAME": "Qwen3.8-Flash-Next",
+        "HOST": "0.0.0.0",
+        "PORT": "8888",
+        "TENSORFOLD_MAX_IMAGES": "50",
+        "TENSORFOLD_IMAGE_TOKENS": "16384",
+        "MAX_VIDEOS": "4",
+        "TENSORFOLD_VIDEO_TOKENS": "16384",
+        "TENSORFOLD_VISION_WORKSPACE_MIB": "2048",
+        "TENSORFOLD_MEMORY_RESERVE_GIB": "9"
+      },
+      "env": {
+        "TF_FLASHNEXT_CHUNK": "3072",
+        "TF_FLASHNEXT_KEEP_LATE": "1",
+        "TF_FLASHNEXT_PROMPT_EXPERT_TILE": "2",
+        "TF_FLASHNEXT_CONFIDENCE": "-0.4",
+        "TF_FLASHNEXT_DRAFT_HEAD": "affine4",
+        "TF_FLASHNEXT_SAMPLED_HEADS": "1",
+        "TF_FLASHNEXT_SHARED_DRAFTS": "0",
+        "TF_FLASHNEXT_SHARED_SIDE": "1",
+        "TF_FLASHNEXT_DRAFTS": "6",
+        "TF_FLASHNEXT_WARM_AHEAD": "1",
+        "TF_FLASHNEXT_PROMPT_MX128": "1024",
+        "TF_FLASHNEXT_GDN_LANES": "1",
+        "TENSORFOLD_MEMORY_RESERVE_GIB": "9",
+        "TENSORFOLD_VISION_WORKSPACE_MIB": "2048",
+        "TENSORFOLD_MAX_IMAGES": "50",
+        "TENSORFOLD_NO_UPDATE_CHECK": "1"
+      },
+      "args": [],
+      "default": true,
+      "applies_to": [
+        "qwen38-flash-next"
+      ]
+    },
+    {
+      "id": "unlosth",
+      "label": "unlosth",
+      "provider": "unlosth",
+      "template": true,
+      "notes": "TEMPLATE \u2014 paste unlosth's card here. Same shape as 'qwen38-live': serving keys, TF_* knobs, extra serve flags.",
+      "serving": {},
+      "env": {},
+      "args": [],
+      "default": false,
+      "applies_to": [
+        "*"
+      ]
+    },
+    {
+      "id": "inkling-stock",
+      "label": "inkling \u00b7 256k ctx \u00b7 8 streams",
+      "provider": "Mia repo",
+      "template": false,
+      "notes": "Inkling repo defaults (README, 'KV and memory'): CONTEXT=262144 (a stream's window, max 1048576), PARALLEL=8 slots at 4.59 GiB each = 2,097,152 active tokens, KV_DTYPE=fp8, DRAFTS=1 with DRAFTER=dflash2, VISION=1, reserve 9 GiB. Measured on the repo's own box: weights 19.9 GiB, KV slots 36.7 GiB, engine total ~59.8 GiB plus prompt cache.",
+      "serving": {
+        "CONTEXT": "262144",
+        "PARALLEL": "8",
+        "KV_DTYPE": "fp8",
+        "DRAFTS": "1",
+        "DRAFTER": "dflash2",
+        "VISION": "1",
+        "VISION_URLS": "0",
+        "THINKING": "1",
+        "TEMPERATURE": "1.0",
+        "TOP_P": "1.0",
+        "TOP_K": "0",
+        "TENSORFOLD_MEMORY_RESERVE_GIB": "9"
+      },
+      "env": {
+        "TF_INKLING2_ATTN_FP8": "1",
+        "TF_INKLING2_PREFILL_TC": "1",
+        "TENSORFOLD_NO_UPDATE_CHECK": "1"
+      },
+      "args": [],
+      "default": false,
+      "applies_to": [
+        "inkling2-mini"
+      ]
+    },
+    {
+      "id": "inkling-long",
+      "label": "inkling \u00b7 500k ctx \u00b7 7 streams",
+      "provider": "Mia repo",
+      "template": false,
+      "default": false,
+      "notes": "Mia repo defaults with the window doubled to 512k. 8 streams is 0.2 GiB over this box: the engine refuses with '--parallel 8 needs 73.70 GiB at a 525312-token window, and the CUDA memory budget leaves 73.50 GiB after the weights: 7 streams fit'. 7 is the most that starts here; each stream reserves 18.2 KiB a token of fp8 KV.",
+      "serving": {
+        "CONTEXT": "524288",
+        "PARALLEL": "7",
+        "KV_DTYPE": "fp8",
+        "DRAFTS": "1",
+        "DRAFTER": "dflash2",
+        "VISION": "1",
+        "VISION_URLS": "0",
+        "THINKING": "1",
+        "TEMPERATURE": "1.0",
+        "TOP_P": "1.0",
+        "TOP_K": "0",
+        "TENSORFOLD_MEMORY_RESERVE_GIB": "9"
+      },
+      "env": {
+        "TF_INKLING2_ATTN_FP8": "1",
+        "TF_INKLING2_PREFILL_TC": "1",
+        "TENSORFOLD_NO_UPDATE_CHECK": "1"
+      },
+      "args": [],
+      "applies_to": [
+        "inkling2-mini"
+      ]
+    },
+    {
+      "id": "inkling-max",
+      "label": "inkling \u00b7 500k ctx \u00b7 1 stream",
+      "provider": "Mia repo",
+      "template": false,
+      "default": false,
+      "notes": "One agent on the full working window: 524288 tokens with a single stream, so ~9.4 GiB of fp8 KV beside ~25 GiB of weights and engine \u2014 about 35 GB resident of 121, the largest prompt cache of any card here. 512k is the ceiling that actually serves; the engine accepts a larger --context but the model cannot use it. Serial by design: one request decodes at a time.",
+      "serving": {
+        "CONTEXT": "524288",
+        "PARALLEL": "1",
+        "KV_DTYPE": "fp8",
+        "DRAFTS": "1",
+        "DRAFTER": "dflash2",
+        "VISION": "1",
+        "VISION_URLS": "0",
+        "THINKING": "1",
+        "TEMPERATURE": "1.0",
+        "TOP_P": "1.0",
+        "TOP_K": "0",
+        "TENSORFOLD_MEMORY_RESERVE_GIB": "9"
+      },
+      "env": {
+        "TF_INKLING2_ATTN_FP8": "1",
+        "TF_INKLING2_PREFILL_TC": "1",
+        "TENSORFOLD_NO_UPDATE_CHECK": "1"
+      },
+      "args": [],
+      "applies_to": [
+        "inkling2-mini"
+      ]
+    }
+  ],
+  "default_recipe": "mia"
+}

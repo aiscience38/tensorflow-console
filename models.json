@@ -1,0 +1,14 @@
+{
+  "_doc": "The console writes this file on first refresh: it is the registry cache, not configuration you edit by hand. `recipe`, `overrides`, `hermes_backend` and `label_override` are user decisions set from the cards and survive every rescan. Delete the file to rediscover from scratch.",
+  "listen_port": 8899,
+  "models": [
+    {
+      "id": "qwen38-flash-next",
+      "recipe": "mia"
+    },
+    {
+      "id": "inkling2-mini",
+      "recipe": "inkling-max"
+    }
+  ]
+}

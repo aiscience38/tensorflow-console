@@ -1,0 +1,18 @@
+[Unit]
+Description=tf-console — TensorFold model console on :8899
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/tf-console
+Environment=TF_CONSOLE_PORT=8899
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 %h/tf-console/app.py
+Restart=on-failure
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target
