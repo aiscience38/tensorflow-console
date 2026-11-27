@@ -336,7 +336,9 @@ class Console:
         self.root = Path(root)
         self.home = Path(home)
         self.runtime = Runtime(self.home)
-        self.lock = threading.Lock()
+        # Re-entrant: every mutating call refreshes first (which takes the lock) and
+        # then writes, so the same thread must be able to take it twice.
+        self.lock = threading.RLock()
         self.job: Job | None = None
         self.registry = self._load_registry()
         self.recipes = self._load_recipes()
@@ -346,10 +348,16 @@ class Console:
 
     # ---- files -------------------------------------------------------
     def _load_json(self, path: Path, default):
-        try:
-            return json.loads(path.read_text())
-        except (OSError, ValueError):
-            return default
+        # A registry written by two requests at once can be caught mid-replace, so one
+        # bad read is retried before the state is thrown away: losing models.json means
+        # every card disappears and the API answers "unknown model" for a live model.
+        for attempt in (0, 1):
+            try:
+                return json.loads(path.read_text())
+            except (OSError, ValueError):
+                if attempt == 0:
+                    time.sleep(0.05)
+        return default
 
     def _load_registry(self) -> dict:
         reg = self._load_json(self.root / "models.json", {})
@@ -363,9 +371,26 @@ class Console:
         return data
 
     def save_registry(self) -> None:
-        tmp = self.root / "models.json.tmp"
-        tmp.write_text(json.dumps(self.registry, indent=2))
-        tmp.replace(self.root / "models.json")
+        """Replace models.json atomically, from a temp file private to this write.
+
+        A single shared `models.json.tmp` lets two threads interleave: one writes half a
+        document, the other renames it into place, and the registry is corrupt. The temp
+        name carries pid + thread id so concurrent writers cannot see each other's bytes.
+        """
+        tmp = self.root / f"models.json.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(self.registry, indent=2))
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, self.root / "models.json")
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+
 
     def recipe_for(self, name: str | None) -> dict:
         if not name:
@@ -377,8 +402,12 @@ class Console:
 
     # ---- discovery ---------------------------------------------------
     def refresh(self, force: bool = False) -> dict:
-        if not force and (time.time() - self.scanned_at) < 30:
-            return self.registry
+        with self.lock:
+            if not force and (time.time() - self.scanned_at) < 30:
+                return self.registry
+            return self._refresh_locked()
+
+    def _refresh_locked(self) -> dict:
         models_root = self.home / "models"
         hf = self.home / ".cache" / "huggingface" / "hub"
         model_roots = sorted(p for p in models_root.iterdir() if p.is_dir()) if models_root.is_dir() else []
@@ -420,17 +449,18 @@ class Console:
         return merged
 
     def set_recipe(self, model_id: str, recipe_id: str | None) -> dict:
-        self.refresh()
-        for m in self.registry["models"]:
-            if m["id"] == model_id:
-                m["recipe"] = recipe_id
-                m["configured"] = recipe_id is not None
-                # Remember a deliberate clear so the next refresh does not hand the
-                # default recipe back to a model the user emptied on purpose.
-                m["recipe_cleared"] = recipe_id is None
-                self.save_registry()
-                return m
-        raise KeyError(model_id)
+        with self.lock:
+            self.refresh()
+            for m in self.registry["models"]:
+                if m["id"] == model_id:
+                    m["recipe"] = recipe_id
+                    m["configured"] = recipe_id is not None
+                    # Remember a deliberate clear so the next refresh does not hand the
+                    # default recipe back to a model the user emptied on purpose.
+                    m["recipe_cleared"] = recipe_id is None
+                    self.save_registry()
+                    return m
+            raise KeyError(model_id)
 
     # ---- state -------------------------------------------------------
     def state(self) -> dict:
@@ -500,20 +530,21 @@ class Console:
 
     def set_overrides(self, model_id: str, context=None, parallel=None, temperature=None) -> dict:
         """Pin this card's window / streams / temperature on top of its recipe (blank leaves a key)."""
-        self.refresh()
-        model = next((m for m in self.registry["models"] if m["id"] == model_id), None)
-        if model is None:
-            raise KeyError(model_id)
-        current = dict(model.get("overrides") or {})
-        for key, raw in (("CONTEXT", context), ("PARALLEL", parallel), ("TEMPERATURE", temperature)):
-            if raw in (None, "", "null"):
-                continue
-            field = {"CONTEXT": "context", "PARALLEL": "parallel", "TEMPERATURE": "temperature"}[key]
-            current.update(core.validate_overrides(**{field: raw}))
-        model["overrides"] = current
-        model["configured"] = model.get("recipe") is not None
-        self.save_registry()
-        return self._model_view(model)
+        with self.lock:
+            self.refresh()
+            model = next((m for m in self.registry["models"] if m["id"] == model_id), None)
+            if model is None:
+                raise KeyError(model_id)
+            current = dict(model.get("overrides") or {})
+            for key, raw in (("CONTEXT", context), ("PARALLEL", parallel), ("TEMPERATURE", temperature)):
+                if raw in (None, "", "null"):
+                    continue
+                field = {"CONTEXT": "context", "PARALLEL": "parallel", "TEMPERATURE": "temperature"}[key]
+                current.update(core.validate_overrides(**{field: raw}))
+            model["overrides"] = current
+            model["configured"] = model.get("recipe") is not None
+            self.save_registry()
+            return self._model_view(model)
 
     def set_hermes_backend(self, model_id: str, on: bool = True) -> dict:
         """Mark which model serves this agent. Exclusive: only one card can hold it.
@@ -521,23 +552,25 @@ class Console:
         Turning it on is a statement of fact about the deployment, so it is stored in the registry
         (models.json) rather than kept in the page — the panel then warns before ejecting that card.
         """
-        self.refresh()
-        ids = [m["id"] for m in self.registry["models"]]
-        if model_id not in ids:
-            raise KeyError(model_id)
-        for m in self.registry["models"]:
-            m["hermes_backend"] = bool(on) if m["id"] == model_id else False
-        self.save_registry()
-        return self._model_view(next(m for m in self.registry["models"] if m["id"] == model_id))
+        with self.lock:
+            self.refresh()
+            ids = [m["id"] for m in self.registry["models"]]
+            if model_id not in ids:
+                raise KeyError(model_id)
+            for m in self.registry["models"]:
+                m["hermes_backend"] = bool(on) if m["id"] == model_id else False
+            self.save_registry()
+            return self._model_view(next(m for m in self.registry["models"] if m["id"] == model_id))
 
     def clear_overrides(self, model_id: str) -> dict:
-        self.refresh()
-        model = next((m for m in self.registry["models"] if m["id"] == model_id), None)
-        if model is None:
-            raise KeyError(model_id)
-        model.pop("overrides", None)
-        self.save_registry()
-        return self._model_view(model)
+        with self.lock:
+            self.refresh()
+            model = next((m for m in self.registry["models"] if m["id"] == model_id), None)
+            if model is None:
+                raise KeyError(model_id)
+            model.pop("overrides", None)
+            self.save_registry()
+            return self._model_view(model)
 
     def _model_view(self, model: dict) -> dict:
         recipe = self.recipe_for(model.get("recipe"))
@@ -555,15 +588,16 @@ class Console:
     def reload_model(self, model_id: str, recipe: str | None = None,
                      context=None, parallel=None, temperature=None) -> Job:
         """Change the shape and restart in one job: the numbers apply on the spot."""
-        self.refresh()
-        model = next((m for m in self.registry.get("models", []) if m["id"] == model_id), None)
-        if model is None:
-            raise KeyError(model_id)
-        if recipe is not None:
-            self.set_recipe(model_id, recipe or None)
-        if context is not None or parallel is not None or temperature is not None:
-            self.set_overrides(model_id, context, parallel, temperature)
-        return self.start_job("reload", model_id)
+        with self.lock:
+            self.refresh()
+            model = next((m for m in self.registry.get("models", []) if m["id"] == model_id), None)
+            if model is None:
+                raise KeyError(model_id)
+            if recipe is not None:
+                self.set_recipe(model_id, recipe or None)
+            if context is not None or parallel is not None or temperature is not None:
+                self.set_overrides(model_id, context, parallel, temperature)
+            return self.start_job("reload", model_id)
 
     def start_job(self, action: str, model_id: str) -> Job:
         self.refresh()

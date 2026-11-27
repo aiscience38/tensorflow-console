@@ -520,8 +520,9 @@ def derive_status(entry: dict, running: set[str], health: dict | None, job: dict
 def load_plan(models: list[dict], target_id: str, running: set[str]) -> list[dict]:
     """Everything that must happen before `target_id` is serving.
 
-    Only a model on the *same port* is stopped first — two launchers can then run side by side,
-    which is the whole point of giving each card a port. Same-port models still exclude each other.
+    One model resident at a time: every other running launcher is ejected first, because both
+    repos bind port 8888 and the box cannot hold two of them (Qwen needs ~107 GiB before its
+    cache, Inkling ~49 GiB at the largest shape, against 121 GiB of unified memory).
     """
     target = next((m for m in models if m["id"] == target_id), None)
     if target is None:
