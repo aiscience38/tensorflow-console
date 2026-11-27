@@ -25,7 +25,7 @@ The page is one self-contained HTML file — no build, no CDN, no framework. Two
 ```bash
 git clone https://github.com/aiscience38/tensorflow-console.git ~/tf-console
 cd ~/tf-console
-python3 -m unittest discover -s tests -q       # 93 tests, no GPU needed
+python3 -m unittest discover -s tests -q       # 96 tests, no GPU needed
 
 mkdir -p ~/.config/systemd/user
 cp tf-console.service ~/.config/systemd/user/
@@ -38,7 +38,7 @@ Requirements: the model repos cloned under `$HOME` (the panel finds them by name
 the box as models are discovered.
 
 ```
-python3 -m unittest discover -s tests -v      # 93 tests, no GPU needed
+python3 -m unittest discover -s tests -v      # 96 tests, no GPU needed
 systemctl --user status tf-console            # the panel
 systemctl --user restart tf-console
 journalctl --user -u tf-console -f
@@ -99,7 +99,7 @@ core.py           discovery, registry merge, status, plans, stats — pure, unit
 models.json       registry cache: your choices (recipe, ctx/streams, hermes_backend) survive rescans
 recipes.json      the recipe library
 static/index.html the panel (no build step, no CDN)
-tests/            93 unit tests
+tests/            96 unit tests (core logic + registry concurrency)
 docs/console.png  what it looks like
 boot-start.py     bring one card up at boot, as the panel has it
 ```
