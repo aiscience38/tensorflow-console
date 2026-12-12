@@ -9,13 +9,13 @@ resident at a time, with live logs, token/s and context usage.
 
 ![the panel](docs/console.png)
 
-**Open:** `http://10.10.10.2:8899` (LAN) · `http://100.92.10.72:8899` (Tailscale, any of your machines)
+**Open:** `http://<console-host>:8899` (LAN or tailnet, whichever reaches the box)
 
 The page is one self-contained HTML file — no build, no CDN, no framework. Two ways to use it:
 
 1. **Served by the console** (easiest): browse to either URL above from any computer or phone on the tailnet.
 2. **As a local file**: copy `static/index.html` anywhere (Windows desktop, Mac, USB) and open it in a browser.
-   The `+ host` button takes a console URL like `http://100.92.10.72:8899`; the picker remembers hosts in
+   The `+ host` button takes a console URL like `http://<console-host>:8899`; the picker remembers hosts in
    `localStorage`, so one file drives every box on the tailnet. The console answers CORS preflights for
    `file://` (null origin) and for any Tailscale `100.x` / LAN `10.x`, `192.168.x`, `172.16-31.x` origin, so the
    standalone file can actually reach it — but a random public website cannot.

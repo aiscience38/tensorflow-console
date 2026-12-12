@@ -171,7 +171,8 @@ const HOST_KEY = "tf.host";
 // A copy opened as a file used to start with no host at all ("pick a host"), which meant
 // nothing on the page worked until you typed a URL. The DGX is where the console lives, so
 // it is wired in: LAN first (works on the home network), Tailscale second (works anywhere).
-const DEFAULT_HOSTS = ["http://10.10.10.2:8899", "http://100.92.10.72:8899"];
+// Set window.TF_DEFAULT_HOSTS (or edit this line) with your own console URLs.
+const DEFAULT_HOSTS = Array.isArray(window.TF_DEFAULT_HOSTS) ? window.TF_DEFAULT_HOSTS.slice() : [];
 const getHosts = () => {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(HOSTS_KEY) || "[]"); } catch (e) { saved = []; }
@@ -208,7 +209,7 @@ $("#hostsel").addEventListener("change", (e) => {
   loadState();
 });
 $("#addhost").addEventListener("click", () => {
-  let v = prompt("Console URL on your tailnet or LAN, e.g. http://100.92.10.72:8899", "http://");
+  let v = prompt("Console URL on your tailnet or LAN, e.g. http://<console-host>:8899", "http://");
   if (!v) return;
   v = v.trim().replace(/\/+$/, "");
   if (!/^https?:\/\//i.test(v)) v = "http://" + v;

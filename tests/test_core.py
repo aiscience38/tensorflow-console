@@ -706,7 +706,11 @@ class TestShippedJson(unittest.TestCase):
     def test_the_standalone_page_opens_with_a_host_already_wired(self):
         # Opened as a file, the page used to have no host and nothing worked until a URL was typed.
         page = pathlib.Path("static/index.html").read_text()
-        self.assertIn('const DEFAULT_HOSTS = ["http://10.10.10.2:8899", "http://100.92.10.72:8899"]', page)
+        # the default hosts are the user's own, so they must never be hard-coded in the repo
+        self.assertIn("const DEFAULT_HOSTS = Array.isArray(window.TF_DEFAULT_HOSTS)", page)
+        # no literal LAN or tailnet address may live in the page (regex, not the address itself)
+        self.assertNotRegex(page, r"\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b"
+                                  r"|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}")
         self.assertIn("DEFAULT_HOSTS.concat(", page)
         # the header label used to be overwritten with location.host, which is empty for a local file
         self.assertIn('$("#host").textContent = base() || location.host', page)
